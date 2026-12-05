@@ -64,3 +64,31 @@ The level/weapon/armour editors, console, native file dialogs, crash-report brow
 - APK: not produced.
 
 Do not treat a successful .NET Android project build alone as proof that the game runs. The graphics loop, input, audio, assets and lifecycle must all be tested on an Android device.
+
+
+## Engine-source findings (follow-up investigation)
+
+The engine source confirms that `Walgelijk.Window` is an abstract platform boundary, but it is not a small input-only adapter. A concrete window must provide a graphics implementation (`IGraphics`), a `RenderTarget`, coordinate transforms, lifecycle methods, and a per-frame `LoopCycle`. The desktop `OpenTKWindow` creates an OpenTK `NativeWindow`, owns the GL context, swaps buffers, pumps GLFW events and transfers its `InputState` into `Game.State.Input`.
+
+The engine's `Game.Start()` owns a synchronous, blocking main loop. Each frame it updates systems, renders the scene and compositor, executes the render queue, then calls `Window.LoopCycle()`. This is important for Android: simply hosting the game in an Android Activity or forwarding touch events will not make it render. The Android graphics context must remain current on the thread performing all OpenGL calls, and Android lifecycle/context recreation must be coordinated with the engine's blocking loop.
+
+The `IGraphics` contract is substantial: drawing regular and instanced vertex buffers, uniforms, GPU resource upload/deletion, render-target blits, texture sampling and stencil state are all required. A new Android renderer would therefore be a major engine backend, not just an Android Activity wrapper.
+
+### Updated technical direction
+
+Before writing a device project, prototype the engine backend boundary against the exact Walgelijk 0.30.0 / Walgelijk.OpenTK 0.24.0 dependency set used by this game. Current upstream engine source is useful for understanding the architecture, but must not be assumed API-identical to those pinned package versions. In particular:
+
+- Confirm whether the pinned OpenTK package includes an Android-capable context/window backend and whether it uses Android EGL rather than GLFW.
+- Determine whether Walgelijk can be stepped manually; otherwise a dedicated render thread must own the Android EGL context for the lifetime of the blocking `Game.Start()` loop.
+- Implement or adapt `Window`, `IGraphics`, `RenderTarget`, and input-state production as a coordinated backend.
+- Ensure GL resources are recreated after Android destroys/recreates the surface; test suspend/resume and orientation changes.
+- Use Android-compatible audio and replace desktop-only file dialogs and filesystem assumptions.
+
+The NuGet listing for a later Walgelijk.OpenTK release shows a computed `.NET Android` compatibility target, but this is not evidence that the game’s pinned 0.24.0 backend supports Android runtime execution. Compatibility metadata alone does not provide an Android window/context implementation.
+
+## Status after engine-source inspection
+
+- Confirmed abstract platform window boundary and required graphics contract.
+- Confirmed `Game.Start()` owns a blocking update/render loop.
+- Confirmed desktop backend is built around OpenTK `NativeWindow` and GLFW event pumping.
+- No Android graphics backend or APK has been implemented yet.
