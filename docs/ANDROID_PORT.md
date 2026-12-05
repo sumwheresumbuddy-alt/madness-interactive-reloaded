@@ -92,3 +92,35 @@ The NuGet listing for a later Walgelijk.OpenTK release shows a computed `.NET An
 - Confirmed `Game.Start()` owns a blocking update/render loop.
 - Confirmed desktop backend is built around OpenTK `NativeWindow` and GLFW event pumping.
 - No Android graphics backend or APK has been implemented yet.
+
+## Dependency compatibility audit
+
+The pinned Walgelijk.OpenTK 0.24.0 project file was checked directly. It targets net9.0 and references OpenTK 4.8.2. Its package description is a windowing, input, video and audio interface built around OpenTK; it is not an Android host package. OpenTK's own FAQ says the current OpenTK line officially runs on Windows, Linux and macOS, while Android/iOS support belonged to older versions and current mobile support is untested. Therefore the existing dependency chain does not provide a verified Android EGL/Activity integration that this game can simply enable.
+
+The game startup source also contains concrete desktop-GL assumptions:
+- It imports OpenTK.Graphics.OpenGL4 and queries GL.GetString(StringName.Renderer) during startup.
+- It creates OpenTKWindow with a desktop window title and pixel dimensions, then sets a desktop icon and VSync.
+- Its built-in textured shader starts with GLSL #version 330 core. Android OpenGL ES drivers generally require an ES shader dialect (for example GLSL ES 3.00) and a compatible renderer implementation; changing only the shader header is not enough because the backend must also replace every GL call and resource lifecycle operation.
+- The constructor directly initialises OpenALAudioRenderer, desktop process priority, desktop-relative resource paths, local mods folders and synchronous shutdown saves.
+- The entry point assumes Environment.CurrentDirectory, a game-root DLL and desktop crash-report file/browser behavior.
+
+These findings rule out a safe retarget-the-project-to-Android change. A real port needs an Android-native surface/context provider (EGL or a proven Android-capable host), an OpenGL ES-compatible IGraphics backend, and a lifecycle-safe way to run or refactor the Walgelijk game loop. The existing game systems and content are reusable only after that platform layer is working.
+
+## Go/no-go gate for implementation
+
+Do not add a nominal Android app project or CI workflow that only compiles a blank Activity and call it a game port. The first implementation gate is a tiny, device-runnable renderer proof using the exact Walgelijk 0.30.0 interfaces:
+1. Create and own an Android EGL context on a dedicated render thread (or prove an alternative context/thread model).
+2. Implement enough of Window, RenderTarget and IGraphics to clear the screen and draw one textured quad.
+3. Demonstrate surface destruction/recreation and pause/resume without stale GL handles.
+4. Only then instantiate a minimal Walgelijk scene, and subsequently the MIR startup path.
+
+If the renderer proof cannot be built and run on an Android device, stop before adapting game input, menus or gameplay. This avoids producing a misleading APK that installs but shows a blank screen.
+
+## Dependency audit status
+
+- Pinned Walgelijk.OpenTK 0.24.0 project file inspected: OpenTK 4.8.2, target net9.0.
+- OpenTK official FAQ checked: current mobile support is untested; Android/iOS support was in older versions.
+- MIR startup source inspected for OpenGL4, desktop window, audio, filesystem and process assumptions.
+- Android EGL host: not implemented or device-tested.
+- OpenGL ES renderer: not implemented or device-tested.
+- Installable playable APK: not available.
