@@ -133,3 +133,29 @@ The target should be created with the flags required by the game (at least HDR a
 Use Android SurfaceView callbacks only to publish surface handles and dimensions. A dedicated game/render thread owns EGL and calls Game.Start(); the Window.LoopCycle() method performs the final blit/swap and waits when detached. Surface destruction must synchronously signal that the render thread has detached the old EGL window surface before Android releases it. Keep the same EGL context current against a pbuffer during the gap, then attach the replacement window surface to that context. This avoids relying on the GLSurfaceView callback thread for the engine's blocking loop and can preserve GPU objects across ordinary surface recreation.
 
 All EGL and GL operations must stay on the one owner thread. Do not make the same context current from the Android UI thread. If the EGL context itself is lost, the game cannot assume that all resources can be recreated: texture and vertex-buffer CPU copies may already have been discarded. Context-loss recovery remains a separate gate; process restart is the safe initial fallback.
+
+## Native Android EGL integration is more direct than the first sketch
+
+A source-level audit of MobileGL's current Android implementation confirms that `libMobileGL.so` exports the EGL frontend itself, not merely a resolver to be used alongside the system EGL library. The exported entry points include `eglGetDisplay`, `eglInitialize`, `eglChooseConfig`, `eglBindAPI`, `eglCreateContext`, `eglCreateWindowSurface`, `eglMakeCurrent`, `eglSwapBuffers`, `eglDestroySurface`, `eglDestroyContext`, `eglTerminate`, and `eglGetProcAddress`. The upstream Android platform guide and Android EGL header define the native window surface path.
+
+This changes the integration detail: the app must explicitly load and call the EGL functions from MobileGL's own library (for example through a dedicated P/Invoke wrapper or `dlopen/dlsym` JNI shim). Do not create the context with Android's system `libEGL.so` and then resolve GL functions from MobileGL; that would mix two independent EGL implementations. The Android `Surface` must be converted to an `ANativeWindow*` on the native side (normally with `ANativeWindow_fromSurface(JNIEnv*, jobject)`) before passing it to MobileGL's `eglCreateWindowSurface`.
+
+MobileGL's own CTS instructions explicitly describe loading `libMobileGL.so`, resolving its `egl*` and desktop `gl*` exports, and using `eglGetProcAddress` for the same function set. This supports a self-contained EGL bootstrap inside the game APK and removes any requirement to install or communicate with the separate FCL renderer plugin.
+
+## Renderer target correction
+
+The current Walgelijk.OpenTK source exposes `OpenTKWindowRenderTarget` as a public class, but its `Initialise()` method is internal and its registration depends on internal `GPUObjects.RenderTargetDictionary`. A separate Android assembly should not assume it can initialise this target directly.
+
+The safer reuse seam remains the public `Walgelijk.RenderTexture`: `OpenTKGraphics.CurrentTarget` has a dedicated branch that loads a RenderTexture into its GPU cache and registers/binds its framebuffer. The AndroidWindow can therefore expose a RenderTexture as its `RenderTarget`, set it as `OpenTKGraphics.CurrentTarget` during initialisation, render the game there, and blit it to framebuffer 0 before MobileGL `eglSwapBuffers`. The exact constructor/flags and cache behaviour must be verified against the pinned Walgelijk.OpenTK 0.24.0 NuGet binaries before implementation.
+
+## Revised proof sequence
+
+1. Build MobileGL `MobileGL` for Android arm64-v8a with NDK 27.3.13750724, API 26 or newer; package `libMobileGL.so` in the app's `jniLibs/arm64-v8a`.
+2. Add a tiny Android native bridge that converts the Java Surface to ANativeWindow and exposes stable EGL calls from MobileGL; keep the native window reference alive until the render thread detaches it.
+3. On one dedicated render thread, create MobileGL's EGL display/config/context/window surface and make it current.
+4. Load OpenTK's OpenGL4 bindings through `IBindingsContext.GetProcAddress`, resolving from MobileGL's `eglGetProcAddress` (or its exported GL entry points).
+5. Verify renderer string, shader compile, buffer/texture upload, indexed and instanced drawing, stencil, HDR/depth RenderTexture, and named framebuffer blit.
+6. Integrate the AndroidWindow and run the unmodified game startup only after the renderer smoke test passes.
+7. Then replace desktop audio and input, adapt filesystem paths, and disable desktop-only editors/dialogs.
+
+The native library build and the game build are still unverified in this environment; no APK is claimed.
