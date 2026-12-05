@@ -131,3 +131,18 @@ A more promising route has been identified and documented in `docs/ANDROID_BACKE
 This is still a proof-of-concept direction, not a completed backend. The key unverified steps are packaging MobileGL's LGPL-3.0 native Android library into this APK, creating the EGL context through MobileGL's exported EGL functions, resolving OpenTK's complete GL4 entry-point table, and running the MIR render path on a real arm64 Android device.
 
 Detailed spike: [ANDROID_BACKEND_SPIKE.md](ANDROID_BACKEND_SPIKE.md).
+
+## Revised Android host implementation target
+
+The MobileGL source and Android integration guide now provide a more concrete host contract than the earlier generic EGL plan:
+
+- Package MobileGL's own `libMobileGL.so` for `arm64-v8a`; do not use its separate FCL renderer-plugin APK as a runtime dependency.
+- Obtain an `ANativeWindow*` from the Android `Surface` using a tiny JNI/NDK bridge. Keep the native window reference alive until the render thread detaches its EGL surface.
+- Call the EGL exports from MobileGL itself to create the display, config, desktop OpenGL context and Android window surface. Resolve OpenTK GL4 functions from MobileGL's `eglGetProcAddress`, then call `GL.LoadBindings` on the same dedicated render thread.
+- Use a public `Walgelijk.RenderTexture` as the AndroidWindow's render target. The existing `OpenTKGraphics.CurrentTarget` supports RenderTexture and loads its framebuffer through the existing GPU cache. Blit that framebuffer to the MobileGL default framebuffer and swap.
+- Use `Walgelijk.EmptyAudioRenderer` for the first visual/gameplay bring-up if a mobile audio renderer is not ready; this is preferable to failing startup because OpenAL/PortAudio cannot load. Audio can be added after the game is rendering and controllable.
+- Translate Android touch pointers into Walgelijk's `InputState` held/down/up sets. Preserve the existing `ControlScheme` action mappings by translating touch controls to the same virtual keyboard/mouse inputs, rather than rewriting gameplay systems.
+
+The pinned source project is still a desktop `.NET 9` executable. A separate Android application target must be added and the game bootstrap must accept an injected `Window`/audio renderer; otherwise its current constructor unconditionally creates OpenTKWindow and OpenAL. The Android host must also extract or otherwise expose `resources/base.waa` and other runtime resources to the paths expected by the existing asset loaders.
+
+These are implementation tasks, not completed code. The native library build, .NET Android compilation, EGL context creation, and actual MIR scene rendering have not yet passed a build or device test.
