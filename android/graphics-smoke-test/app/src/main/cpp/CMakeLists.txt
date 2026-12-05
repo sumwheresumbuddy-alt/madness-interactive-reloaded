@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(mir_egl_smoke LANGUAGES CXX)
+add_library(mir_egl_smoke SHARED native-lib.cpp)
+find_library(log-lib log)
+find_library(android-lib android)
+target_link_libraries(mir_egl_smoke PRIVATE ${log-lib} ${android-lib} dl)
