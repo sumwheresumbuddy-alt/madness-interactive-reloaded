@@ -15,15 +15,24 @@ Java_com_studiominus_mirsmoke_MainActivity_renderOneFrame(JNIEnv* env, jclass, j
         return env->NewStringUTF(error ? error : "Could not load MobileGL");
     }
 
-    auto getDisplay = reinterpret_cast<PFNEGLGETDISPLAYPROC>(dlsym(library, "eglGetDisplay"));
-    auto initialize = reinterpret_cast<PFNEGLINITIALIZEPROC>(dlsym(library, "eglInitialize"));
-    auto chooseConfig = reinterpret_cast<PFNEGLCHOOSECONFIGPROC>(dlsym(library, "eglChooseConfig"));
-    auto bindAPI = reinterpret_cast<PFNEGLBINDAPIPROC>(dlsym(library, "eglBindAPI"));
-    auto createContext = reinterpret_cast<PFNEGLCREATECONTEXTPROC>(dlsym(library, "eglCreateContext"));
-    auto createSurface = reinterpret_cast<PFNEGLCREATEWINDOWSURFACEPROC>(dlsym(library, "eglCreateWindowSurface"));
-    auto makeCurrent = reinterpret_cast<PFNEGLMAKECURRENTPROC>(dlsym(library, "eglMakeCurrent"));
-    auto swapBuffers = reinterpret_cast<PFNEGLSWAPBUFFERSPROC>(dlsym(library, "eglSwapBuffers"));
-    auto getProc = reinterpret_cast<PFNEGLGETPROCADDRESSPROC>(dlsym(library, "eglGetProcAddress"));
+    using GetDisplay = EGLDisplay (*)(EGLNativeDisplayType);
+    using Initialize = EGLBoolean (*)(EGLDisplay, EGLint*, EGLint*);
+    using ChooseConfig = EGLBoolean (*)(EGLDisplay, const EGLint*, EGLConfig*, EGLint, EGLint*);
+    using BindAPI = EGLBoolean (*)(EGLenum);
+    using CreateContext = EGLContext (*)(EGLDisplay, EGLConfig, EGLContext, const EGLint*);
+    using CreateWindowSurface = EGLSurface (*)(EGLDisplay, EGLConfig, EGLNativeWindowType, const EGLint*);
+    using MakeCurrent = EGLBoolean (*)(EGLDisplay, EGLSurface, EGLSurface, EGLContext);
+    using SwapBuffers = EGLBoolean (*)(EGLDisplay, EGLSurface);
+    using GetProcAddress = __eglMustCastToProperFunctionPointerType (*)(const char*);
+    auto getDisplay = reinterpret_cast<GetDisplay>(dlsym(library, "eglGetDisplay"));
+    auto initialize = reinterpret_cast<Initialize>(dlsym(library, "eglInitialize"));
+    auto chooseConfig = reinterpret_cast<ChooseConfig>(dlsym(library, "eglChooseConfig"));
+    auto bindAPI = reinterpret_cast<BindAPI>(dlsym(library, "eglBindAPI"));
+    auto createContext = reinterpret_cast<CreateContext>(dlsym(library, "eglCreateContext"));
+    auto createSurface = reinterpret_cast<CreateWindowSurface>(dlsym(library, "eglCreateWindowSurface"));
+    auto makeCurrent = reinterpret_cast<MakeCurrent>(dlsym(library, "eglMakeCurrent"));
+    auto swapBuffers = reinterpret_cast<SwapBuffers>(dlsym(library, "eglSwapBuffers"));
+    auto getProc = reinterpret_cast<GetProcAddress>(dlsym(library, "eglGetProcAddress"));
 
     if (!getDisplay || !initialize || !chooseConfig || !bindAPI || !createContext ||
         !createSurface || !makeCurrent || !swapBuffers || !getProc) {
