@@ -8,6 +8,7 @@ on:
     paths:
       - ".github/workflows/android-backend.yml"
       - "docs/ANDROID_BACKEND_SPIKE.md"
+      - "android/graphics-smoke-test/**"
 
 jobs:
   build-mobilegl:
@@ -67,10 +68,32 @@ jobs:
           cp external/MobileGL/NOTICE* android-backend/ 2>/dev/null || true
           find android-backend -maxdepth 2 -type f -printf '%p %s bytes\n'
 
-      - name: Upload MobileGL Android arm64 build
+      - name: Stage MobileGL for EGL smoke test
+        run: |
+          mkdir -p android/graphics-smoke-test/app/src/main/jniLibs/arm64-v8a
+          cp android-backend/arm64-v8a/libMobileGL.so android/graphics-smoke-test/app/src/main/jniLibs/arm64-v8a/
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build Android EGL smoke-test APK
+        working-directory: android/graphics-smoke-test
+        run: gradle --no-daemon assembleDebug
+
+      - name: Upload MobileGL and smoke-test APK
         uses: actions/upload-artifact@v4
         with:
-          name: mobilegl-android-arm64
-          path: android-backend/
+          name: mir-android-graphics-smoke-test
+          path: |
+            android-backend/
+            android/graphics-smoke-test/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
