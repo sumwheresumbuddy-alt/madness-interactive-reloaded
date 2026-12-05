@@ -1,0 +1,66 @@
+# Android port engineering plan
+
+This document records the verified platform boundaries before implementation. It is not a claim that an Android build already works.
+
+## Current desktop architecture
+
+The game entry point is `Program.Main`, which creates `MadnessInteractiveReloaded`. The game constructor currently:
+
+- creates a `Walgelijk.Game` with `Walgelijk.OpenTK.OpenTKWindow`;
+- creates audio with `OpenALAudioRenderer`;
+- reads the GPU renderer through OpenTK OpenGL;
+- sets a desktop window icon and desktop window settings;
+- initialises resource packages, save directories, mods, scenes and settings;
+- starts the Walgelijk game loop synchronously.
+
+The current project targets `.NET 9` and references Walgelijk 0.30.0, Walgelijk.OpenTK 0.24.0, Walgelijk.OpenTK.MotionTK 1.2.0 and Walgelijk.PortAudio 0.5.0. It also references NativeFileDialogExtendedSharp and includes Windows DLLs in the project.
+
+Gameplay logic is substantial and should be reused: character movement, AI, animation, weapons, melee, ragdolls, levels, campaign and arena systems are already separate from the startup class.
+
+## Android port requirements
+
+### 1. Establish a mobile platform host
+
+The desktop `OpenTKWindow` cannot simply be instantiated as an Android Activity. An Android host must provide a lifecycle-aware graphics surface and drive the Walgelijk update/render loop while handling pause, resume, rotation and surface recreation. The exact Walgelijk extension points need to be verified against the engine source and package versions before selecting an implementation.
+
+### 2. Input adapter and touch layout
+
+The game currently maps actions to keyboard keys and mouse buttons in `Shared/ControlScheme.cs`. Android needs a touch-input adapter that exposes equivalent held/pressed/released states for:
+- movement left/right;
+- jump/dodge and interact;
+- attack, melee and aim/block;
+- throw and four abilities.
+
+The intended on-screen layout is a left movement pad and right-side action buttons, with optional controller support. Existing gameplay systems should continue consuming game actions rather than depending directly on Android touch events.
+
+### 3. Audio and media
+
+Replace or conditionally exclude desktop OpenAL/PortAudio initialisation with an Android-compatible audio renderer. Video playback through MotionTK needs a separate compatibility check and may need to be disabled or replaced on Android.
+
+### 4. Files, assets and saves
+
+Keep packaged read-only game assets separate from writable Android app data. Save data, settings, campaign progress and mods currently use desktop-relative directories and must be redirected to Android app-private storage. Desktop file dialogs and mod loading need mobile-safe alternatives.
+
+### 5. Desktop-only features
+
+The level/weapon/armour editors, console, native file dialogs, crash-report browser launch, process priority manipulation and window icon handling need conditional compilation, mobile replacements, or exclusion from the first Android release.
+
+## Implementation sequence
+
+1. Inspect Walgelijk engine source and exact package targets; identify supported custom window, input, audio and lifecycle interfaces.
+2. Add a separate Android app project without changing the existing desktop target.
+3. Bring up a graphics surface and a minimal Walgelijk scene on device.
+4. Implement touch-to-game-action input and test movement/combat.
+5. Port asset packaging, save paths and audio.
+6. Add Android CI that produces a signed-debug APK artifact; run on a real device before calling it playable.
+7. Re-enable optional features incrementally and test campaign, arena, menus and save/load.
+
+## Current verification status
+
+- Source architecture inspected: startup, project dependencies, control mapping and gameplay directory structure.
+- Android host: not implemented.
+- Touch controls: not implemented.
+- Android build: not run.
+- APK: not produced.
+
+Do not treat a successful .NET Android project build alone as proof that the game runs. The graphics loop, input, audio, assets and lifecycle must all be tested on an Android device.
