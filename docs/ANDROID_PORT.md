@@ -124,3 +124,10 @@ If the renderer proof cannot be built and run on an Android device, stop before 
 - Android EGL host: not implemented or device-tested.
 - OpenGL ES renderer: not implemented or device-tested.
 - Installable playable APK: not available.
+## Backend candidate found
+
+A more promising route has been identified and documented in `docs/ANDROID_BACKEND_SPIKE.md`: MobileGL can expose a desktop OpenGL 4.6 Core frontend on Android using a DirectGLES backend. OpenTK 4.8.2 provides a public `IBindingsContext` interface for custom GL function-pointer loading, so it may be possible to reuse the existing `OpenTKGraphics` implementation while replacing only the desktop GLFW window/context host with an Android EGL `Window` implementation.
+
+This is still a proof-of-concept direction, not a completed backend. The key unverified steps are packaging MobileGL's LGPL-3.0 native Android library into this APK, creating the EGL context through MobileGL's exported EGL functions, resolving OpenTK's complete GL4 entry-point table, and running the MIR render path on a real arm64 Android device.
+
+Detailed spike: [ANDROID_BACKEND_SPIKE.md](ANDROID_BACKEND_SPIKE.md).
