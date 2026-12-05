@@ -114,7 +114,7 @@ public class MadnessInteractiveReloaded
         Resources.RegisterType(typeof(Campaign), Campaign.LoadFromFile);
     }
 
-    public MadnessInteractiveReloaded()
+    public MadnessInteractiveReloaded(Window? customWindow = null)
     {
         // TODO this is fucked up
         BuiltInShaders.TexturedFragment = @"#version 330 core
@@ -132,37 +132,44 @@ void main()
     color = vertexColor * texture(mainTex, uv) * tint;
 }";
 
-        try
+        if (customWindow == null)
         {
-            var p = Process.GetCurrentProcess();
-            p.PriorityBoostEnabled = true;
-            p.PriorityClass = ProcessPriorityClass.High;
-        }
-        catch (global::System.Exception e)
-        {
-            Console.Error.WriteLine($"Failed to set process priority: {e}");
+            try
+            {
+                var p = Process.GetCurrentProcess();
+                p.PriorityBoostEnabled = true;
+                p.PriorityClass = ProcessPriorityClass.High;
+            }
+            catch (global::System.Exception e)
+            {
+                Console.Error.WriteLine($"Failed to set process priority: {e}");
+            }
         }
 
         AudioRenderer? audioRenderer = null;
 
-        try
+        if (customWindow == null)
         {
-            audioRenderer = new OpenALAudioRenderer();
-        }
-        catch (Exception e)
-        {
-            audioRenderer = null;
-            Console.Error.WriteLine("Audio renderer failed to initialise: " + e.Message);
+            try
+            {
+                audioRenderer = new OpenALAudioRenderer();
+            }
+            catch (Exception e)
+            {
+                audioRenderer = null;
+                Console.Error.WriteLine("Audio renderer failed to initialise: " + e.Message);
+            }
         }
 
         Game = new Game(
-             new OpenTKWindow("Madness Interactive Reloaded", -Vector2.One, new Vector2(1920, 1080) * 0.8f),
+             customWindow ?? new OpenTKWindow("Madness Interactive Reloaded", -Vector2.One, new Vector2(1920, 1080) * 0.8f),
              audioRenderer
         );
 
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 
-        Game.Window.SetIcon(TextureLoader.FromFile("resources/textures/icon.png"));
+        if (customWindow == null)
+            Game.Window.SetIcon(TextureLoader.FromFile("resources/textures/icon.png"));
         Game.UpdateRate = 144;
         Game.FixedUpdateRate = 60;
         Game.Window.VSync = false;
