@@ -36,6 +36,10 @@ jobs:
           sdkmanager --install "ndk;27.3.13750724" "cmake;3.22.1"
           echo "ANDROID_NDK=$ANDROID_HOME/ndk/27.3.13750724" >> "$GITHUB_ENV"
 
+      - name: Fetch glslang external sources
+        working-directory: external/MobileGL/3rdparty/glslang
+        run: python3 update_glslang_sources.py
+
       - name: Configure MobileGL for Android arm64
         run: |
           cmake -S external/MobileGL -B build-mobilegl-android -G Ninja \
