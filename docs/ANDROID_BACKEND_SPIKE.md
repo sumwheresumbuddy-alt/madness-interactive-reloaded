@@ -106,3 +106,30 @@ MobileGL source files identify the project as LGPL-3.0-only. If the native libra
 - MobileGL's Android EGL frontend exports eglGetProcAddress and supports Android EGL window surfaces according to its source and platform guide.
 - This makes reuse of OpenTKGraphics through a custom AndroidWindow technically plausible, subject to the native library packaging and EGL bootstrap proof.
 - No compiled Android bridge or device validation exists yet.
+
+## Reuse the existing window renderer without forking Walgelijk.OpenTK
+
+A further source-level inspection found a way to avoid the internal window-render-target registration used by OpenTKWindowRenderTarget. Walgelijk.OpenTK.OpenTKGraphics already supports Walgelijk.RenderTexture as its CurrentTarget: its setter loads the render texture into the existing GPU cache and binds its framebuffer. RenderTexture is a public Walgelijk type, and OpenTKGraphics.TryGetId(RenderTexture, ...) exposes the framebuffer handle.
+
+Therefore the Android window can use a normal Walgelijk.RenderTexture as its logical Window.RenderTarget, render the entire game into that off-screen framebuffer, then blit the framebuffer to EGL's default framebuffer (0) immediately before eglSwapBuffers. This reuses the existing OpenTKGraphics, shader manager, vertex buffers, texture caches and render-texture cache without needing access to the internal GPUObjects.RenderTargetDictionary.
+
+Conceptual frame tail:
+
+```csharp
+// RenderTexture is the Window.RenderTarget and OpenTKGraphics.CurrentTarget.
+graphics.TryGetId(windowRenderTexture, out int framebuffer, out _);
+GL.BlitNamedFramebuffer(
+    framebuffer, 0,
+    0, 0, windowRenderTexture.Width, windowRenderTexture.Height,
+    0, 0, surfaceWidth, surfaceHeight,
+    ClearBufferMask.ColorBufferBit, BlitFramebufferFilter.Linear);
+mobileGlEgl.SwapBuffers(display, windowSurface);
+```
+
+The target should be created with the flags required by the game (at least HDR and DepthStencil for parity with OpenTKWindowRenderTarget), and resized when the Android surface dimensions change. This still needs runtime verification: the MobileGL backend must correctly implement every GL4 function the existing caches use, including named framebuffer blits and shader/program operations.
+
+## Render-thread and surface handoff
+
+Use Android SurfaceView callbacks only to publish surface handles and dimensions. A dedicated game/render thread owns EGL and calls Game.Start(); the Window.LoopCycle() method performs the final blit/swap and waits when detached. Surface destruction must synchronously signal that the render thread has detached the old EGL window surface before Android releases it. Keep the same EGL context current against a pbuffer during the gap, then attach the replacement window surface to that context. This avoids relying on the GLSurfaceView callback thread for the engine's blocking loop and can preserve GPU objects across ordinary surface recreation.
+
+All EGL and GL operations must stay on the one owner thread. Do not make the same context current from the Android UI thread. If the EGL context itself is lost, the game cannot assume that all resources can be recreated: texture and vertex-buffer CPU copies may already have been discarded. Context-loss recovery remains a separate gate; process restart is the safe initial fallback.
