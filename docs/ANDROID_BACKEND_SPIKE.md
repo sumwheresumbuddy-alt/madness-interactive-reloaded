@@ -62,3 +62,47 @@ If MobileGL cannot be embedded or OpenTK binding resolution fails, port the Walg
 - A concrete route exists to reuse the current OpenTK graphics implementation behind a custom Android EGL window host.
 - The native Android packaging and EGL/OpenTK interop remain unproven and are the next implementation tasks.
 - Playable APK: not available.
+## Verified OpenTK interop seam
+
+OpenTK 4.8.2 source includes the public OpenTK.IBindingsContext interface specifically for custom window/context hosts. Its own XML documentation gives SDL_GL_GetProcAddress as the example and instructs callers to invoke GL.LoadBindings(customContext). The OpenTK OpenGL4 binding table is therefore not inherently tied to GLFW; the desktop windowing layer is the part that must be replaced.
+
+MobileGL's Android build exports the EGL frontend entry points, including eglGetProcAddress, from libMobileGL.so. This gives the proposed bridge a concrete native symbol to resolve against. The intended bootstrap is:
+
+```csharp
+using System;
+using System.Runtime.InteropServices;
+using OpenTK;
+using OpenTK.Graphics.OpenGL4;
+
+internal sealed class MobileGlBindingsContext : IBindingsContext
+{
+    [DllImport("MobileGL", EntryPoint = "eglGetProcAddress")]
+    private static extern IntPtr EglGetProcAddress(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
+
+    public IntPtr GetProcAddress(string procName)
+    {
+        var address = EglGetProcAddress(procName);
+        if (address == IntPtr.Zero || address == new IntPtr(1) ||
+            address == new IntPtr(2) || address == new IntPtr(3))
+            return IntPtr.Zero;
+        return address;
+    }
+}
+
+// Call only after a MobileGL EGL context is current on this thread:
+GL.LoadBindings(new MobileGlBindingsContext());
+```
+
+This is a proof-of-concept sketch, not yet compiled. The Android EGL bootstrap must also call MobileGL's exported EGL entry points (rather than accidentally creating a context through the platform's unrelated system EGL implementation), and the APK must package the correct arm64-v8a libMobileGL.so before this resolver can work. Validate the function-pointer convention and all required OpenTK entry points on device.
+
+## Licensing
+
+MobileGL source files identify the project as LGPL-3.0-only. If the native library is bundled in the APK, include the required license notices and provide the corresponding source/relinking rights and any modifications in a manner compliant with the LGPL. This needs to be handled before distributing an APK.
+
+## Updated feasibility result
+
+- OpenTK 4.8.2 explicitly supports custom GL function loading through IBindingsContext; GLFW is not required by the GL binding layer itself.
+- MobileGL's Android EGL frontend exports eglGetProcAddress and supports Android EGL window surfaces according to its source and platform guide.
+- This makes reuse of OpenTKGraphics through a custom AndroidWindow technically plausible, subject to the native library packaging and EGL bootstrap proof.
+- No compiled Android bridge or device validation exists yet.
